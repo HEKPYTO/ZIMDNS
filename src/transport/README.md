@@ -284,12 +284,3 @@ port the operator configured as encrypted, the transport's ALPN token
 selected (`dot`, `http/1.1`, `doq`, or `h3`), TLS 1.3 or later on the TLS
 transports and the QUIC TLS handshake, and a fail-closed refusal when the
 transport cannot be provided.
-
-## External interop
-
-`test/interop/harness.py` drives the built binary from outside: `kdig` over
-DoT and DoQ, `curl` over DoH, `aioquic` over DoH/3 and DoQ, `pyhpke` over
-ODoH, and `kdig` over the strict-TLS transfer channel. The in-process tests
-cover the ALPN refusal, the cleartext refusal, and the framing bounds. A
-missing external tool is a hard failure, not a skip; the requirements and
-focused modes are in `test/interop/README.md`.

@@ -189,8 +189,7 @@ fn discover(allocator: std.mem.Allocator, io: std.Io) !Discovery {
     while (help_lines.next()) |line| {
         // Only the indented `Usage:` entries are invocations; the banner line
         // starts with "zimdns " too but is prose. The DoQ and DoH/3 lines are
-        // skipped here: the external interop harness proves them (aioquic),
-        // and this guard has no QUIC client to drive them with.
+        // skipped here: this guard has no QUIC client to drive them with.
         if (line.len == 0 or (line[0] != ' ' and line[0] != '\t')) continue;
         const trimmed = std.mem.trim(u8, line, " \t");
         if (!std.mem.startsWith(u8, trimmed, "zimdns ")) continue;

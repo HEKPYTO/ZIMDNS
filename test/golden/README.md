@@ -11,4 +11,4 @@ simple query fixture has no response and checks the parse expectations only.
 ## Rules
 
 - A fixture changes only when the standard changes the bytes. A fixture is not a snapshot of a bug.
-- The encoder and the decoder are not allowed to agree on a wrong answer. Where a second implementation exists, the interoperability group carries the proof.
+- The encoder and the decoder are not allowed to agree on a wrong answer. Where a second implementation exists, conformance is checked against that implementation.
