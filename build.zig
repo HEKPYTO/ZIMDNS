@@ -53,7 +53,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     // Single source of truth for `zimdns --version`; override with -Dversion=x.y.z.
-    const version = b.option([]const u8, "version", "Version string reported by --version") orelse "0.1.0";
+    const version = b.option([]const u8, "version", "Version string reported by --version") orelse "0.2.0";
     const build_options = b.addOptions();
     build_options.addOption([]const u8, "version", version);
 

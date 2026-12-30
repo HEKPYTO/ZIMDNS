@@ -119,7 +119,7 @@ reports the build version. Pushing a `v*` tag to GitHub runs the gated release
 workflow; it can also be started manually:
 
 ```sh
-gh workflow run Release --repo HEKPYTO/ZIMDNS --ref v0.1.0
+gh workflow run Release --repo HEKPYTO/ZIMDNS --ref v0.2.0
 ```
 
 The workflow builds a multi-arch `ghcr.io/hekpyto/zimdns` image with SBOM and

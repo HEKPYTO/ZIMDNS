@@ -19,14 +19,14 @@ RUN set -eux; \
     mkdir -p /opt/zig; \
     tar -xf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
 
-ARG VERSION=0.1.0
+ARG VERSION=0.2.0
 WORKDIR /workspace
 COPY . .
 RUN /opt/zig/zig build -Doptimize=ReleaseSafe -Dcpu=baseline -Dversion="$VERSION"
 
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
 
-ARG VERSION=0.1.0
+ARG VERSION=0.2.0
 ARG REVISION=unknown
 ARG SOURCE=unknown
 
@@ -45,7 +45,7 @@ COPY examples/blocklists /etc/zimdns/blocklists
 COPY examples/zones /etc/zimdns/zones
 
 LABEL org.opencontainers.image.title="zimdns" \
-    org.opencontainers.image.version="${VERSION:-0.1.0}" \
+    org.opencontainers.image.version="${VERSION:-0.2.0}" \
     org.opencontainers.image.revision="${REVISION:-unknown}" \
     org.opencontainers.image.source="${SOURCE:-unknown}" \
     org.opencontainers.image.licenses="AGPL-3.0-only"
