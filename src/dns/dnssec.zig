@@ -1201,7 +1201,7 @@ pub const AggressiveCache = struct {
                 if (!isWithin(qname, zone)) continue;
                 // RFC 6840 4.1: a delegation NSEC (NS set, SOA clear, signer
                 // shorter than the owner) lives in the parent and proves
-                // nothing at or below the cut — except that the DS query it
+                // nothing at or below the cut, except that the DS query it
                 // answers for is itself proven absent here.
                 if (nsecIsDelegation(entry) and !qtype.eql(.DS)) continue;
                 if (!nsecBitmapHasType(entry.bitmap[0..entry.bitmap_len], RecordType.NSEC.code())) return Error.MalformedNsec;

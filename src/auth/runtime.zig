@@ -1168,8 +1168,8 @@ pub const Runtime = struct {
         // `consumer.members` is the owned set: only apexes this consumer
         // installed. A member whose label changed is removed and added again
         // with fresh state (RFC 9432 section 5.4); a member the catalog
-        // stops naming is removed. An apex this consumer never installed —
-        // a configured local zone or another catalog's member — is never
+        // stops naming is removed. An apex this consumer never installed
+        // (a configured local zone or another catalog's member) is never
         // touched. The catalog zone itself stays.
         var index: usize = 0;
         while (index < consumer.members.items.len) {
@@ -2902,8 +2902,8 @@ pub const Runtime = struct {
 };
 
 /// An apex this catalog consumer installed: it is recorded in
-/// `consumer.members`, the owned set. Anything else at that apex — a
-/// configured local zone or another catalog's member — stays untouched.
+/// `consumer.members`, the owned set. Anything else at that apex
+/// (a configured local zone or another catalog's member) stays untouched.
 fn ownedByConsumer(consumer: *const CatalogConsumer, origin: []const u8) bool {
     for (consumer.members.items) |member| {
         if (std.ascii.eqlIgnoreCase(member.name, origin)) return true;
@@ -6115,7 +6115,7 @@ test "an expired secondary answers SERVFAIL while other zones keep answering" {
     var output: [1024]u8 = undefined;
     // Past the expire interval the tick marks the zone expired. The
     // primary is unreachable here, so the tick's fetch fails and only the
-    // expiry flag is set — no install clears it.
+    // expiry flag is set; no install clears it.
     const FailingFetch = struct {
         fn fetch(ctx: *anyopaque, allocator: std.mem.Allocator, io: std.Io, zone_name: []const u8) anyerror!?[]const u8 {
             _ = io;

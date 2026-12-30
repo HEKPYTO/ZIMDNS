@@ -11,7 +11,8 @@ disk.
   IXFR, NOTIFY, RFC 2136 updates, and TSIG.
 - Forwarding and recursion with DNSSEC validation, ECS, NAT64, and an answer
   cache bounded by both entry count and response size.
-- UDP, TCP, DNS-over-TLS, DNS-over-HTTPS, DNS-over-QUIC, and Oblivious DoH.
+- UDP, TCP, DNS-over-TLS, DNS-over-HTTPS (HTTP/1.1 and HTTP/3),
+  DNS-over-QUIC, and Oblivious DoH.
 - Prometheus counters on demand, a startup banner, readiness checks, and
   immediate SIGTERM/SIGINT shutdown. There is no remote control plane.
 
@@ -85,10 +86,16 @@ differ; reproduce with dnsperf.
 
 ## Build and test
 
-Zig 0.17.0, OpenSSL 3.x, and GnuTLS development files are required. On
-Debian/Ubuntu install `libssl-dev libgnutls28-dev`; on macOS run
+Zig 0.17.0, OpenSSL 3.x, and GnuTLS 3.8.0 or newer development files are
+required. On Debian/Ubuntu install `libssl-dev libgnutls28-dev`; on macOS run
 `brew install openssl@3 gnutls` and export
 `OPENSSL_PREFIX=$(brew --prefix openssl@3)` before building.
+
+OpenSSL 3.x terminates TLS for DoT, DoH over HTTP/1.1, and strict-TLS
+transfers. GnuTLS provides the TLS 1.3 handshake and traffic secrets for
+the in-tree QUIC and HTTP/3 stack under `src/transport/quic` and
+`src/transport/http3`. Set `GNUTLS_PREFIX` when pkg-config or Homebrew
+does not find GnuTLS.
 
 ```sh
 zig build
@@ -105,8 +112,7 @@ Test roots live under `test/{unit,golden,config,fuzz,integration,cli}/`.
 
 ## License and releases
 
-AGPL-3.0-only (`LICENSE`). Vendored QUIC/HTTP3 sources keep their own MIT
-notices under `third_party/`.
+AGPL-3.0-only (`LICENSE`).
 
 Release images carry source revision and version labels, and `zimdns --version`
 reports the build version. Pushing a `v*` tag to GitHub runs the gated release

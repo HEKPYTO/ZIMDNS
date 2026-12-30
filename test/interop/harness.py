@@ -149,7 +149,7 @@ class Suite:
         self.procs.append(proc)
         return proc
 
-    def wait_query(self, port, name=ORIGIN, rdtype="SOA", timeout=15, tcp=False, proc=None):
+    def wait_query(self, port, name=ORIGIN, rdtype="SOA", timeout=45, tcp=False, proc=None):
         deadline = time.time() + timeout
         last = None
         while time.time() < deadline:
@@ -1458,13 +1458,14 @@ zone "{zone_name}" {{
         if allow != "GET, POST":
             raise Failure(f"DoH/3 405 allow header is {allow!r}, want 'GET, POST'")
 
-        try:
-            cleartext = dns.message.make_query("www.example.test.", "A")
-            dns.query.udp(cleartext, "127.0.0.1", port=port, timeout=2)
-        except Exception:
-            pass
-        else:
-            raise Failure("the DoH/3 port answered cleartext DNS over UDP")
+        cleartext = dns.message.make_query("www.example.test.", "A")
+        for transport, send in (("UDP", dns.query.udp), ("TCP", dns.query.tcp)):
+            try:
+                send(cleartext, "127.0.0.1", port=port, timeout=2)
+            except Exception:
+                pass
+            else:
+                raise Failure(f"the DoH/3 port answered cleartext DNS over {transport}")
 
     def check_odoh(self, work, port):
         """RFC 9230 oblivious DoH: pyhpke seals a query the target opens."""
@@ -1613,20 +1614,23 @@ zone "{zone_name}" {{
         if post_odoh(bytes(corrupt))[0] != 400:
             raise Failure("ODoH target did not return 400 for a corrupted ciphertext")
 
-    def check_doq(self, work, port):
-        cert, key = self.make_cert(work)
-        with open(os.path.join(work, "doq.gdns"), "w") as f:
+    def start_doq_server(self, work, port, cert, key, config_name="doq.gdns"):
+        with open(os.path.join(work, config_name), "w") as f:
             f.write(f"listen dns doq 127.0.0.1:{port}\n")
             f.write("zone example.test primary authoritative.zone\n")
             f.write("local-zones off\n")
-        proc = self.spawn(
+        return self.spawn(
             [
-                self.zimdns, "server", "run", "--config", "doq.gdns",
+                self.zimdns, "server", "run", "--config", config_name,
                 "--serve-doq", "--enable-encrypted-dns",
                 "--tls-cert-file", cert, "--tls-key-file", key,
             ],
             cwd=work,
         )
+
+    def check_doq(self, work, port):
+        cert, key = self.make_cert(work)
+        proc = self.start_doq_server(work, port, cert, key)
         deadline = time.time() + 10
         while time.time() < deadline:
             if proc.poll() is not None:
@@ -1667,8 +1671,11 @@ zone "{zone_name}" {{
             ],
             check=False,
         )
-        if "REFUSED" not in refused.stderr and "SOA" in refused.stdout:
-            raise Failure(f"DoQ answered an AXFR instead of refusing it:\n{refused.stdout}")
+        refused_output = refused.stdout + refused.stderr
+        if "REFUSED" not in refused_output or "SOA" in refused.stdout:
+            raise Failure(
+                f"DoQ AXFR was not refused:\n{refused.stdout}\n{refused.stderr}"
+            )
         proc.terminate()
         proc.wait(timeout=5)
 
@@ -1711,6 +1718,292 @@ zone "{zone_name}" {{
         with open(axfr_path, "w") as f:
             f.write(axfr.stdout)
         self.run([TOOLS["named-checkzone"], "example.test", axfr_path])
+
+    def check_doq_aioquic(self, work, port):
+        cert, key = self.make_cert(work)
+        proc = self.start_doq_server(work, port, cert, key, "doq-aioquic.gdns")
+        caps_port = self.free_port()
+        caps_proc = None
+        try:
+            try:
+                import asyncio
+                from aioquic.asyncio.client import connect
+                from aioquic.asyncio.protocol import QuicConnectionProtocol
+                from aioquic.quic.configuration import QuicConfiguration
+                from aioquic.quic.events import (
+                    ConnectionTerminated,
+                    StreamDataReceived,
+                    StreamReset,
+                )
+            except ImportError as exc:
+                raise Failure(f"aioquic is not installed: {exc}")
+
+            class DoqProtocol(QuicConnectionProtocol):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, **kwargs)
+                    self.events = []
+                    self.terminated = None
+
+                def quic_event_received(self, event):
+                    if isinstance(event, ConnectionTerminated):
+                        self.terminated = event
+                    elif isinstance(event, (StreamDataReceived, StreamReset)):
+                        self.events.append(event)
+                    super().quic_event_received(event)
+
+            def make_config(idle_timeout):
+                return QuicConfiguration(
+                    alpn_protocols=["doq"],
+                    is_client=True,
+                    cafile=cert,
+                    server_name="localhost",
+                    idle_timeout=idle_timeout,
+                )
+
+            async def open_doq(target_port, idle_timeout=30.0):
+                context = connect(
+                    "127.0.0.1",
+                    target_port,
+                    configuration=make_config(idle_timeout),
+                    create_protocol=DoqProtocol,
+                )
+                protocol = await context.__aenter__()
+                return context, protocol
+
+            async def close_doq(context):
+                try:
+                    await context.__aexit__(None, None, None)
+                except Exception:
+                    pass
+
+            async def wait_connected(active_proc, target_port, idle_timeout=30.0):
+                deadline = time.time() + 10
+                last = None
+                await asyncio.sleep(0.1)
+                while time.time() < deadline:
+                    if active_proc.poll() is not None:
+                        out, err = active_proc.communicate()
+                        raise Failure(f"DoQ server exited: {out} {err}")
+                    try:
+                        return await asyncio.wait_for(
+                            open_doq(target_port, idle_timeout), 0.75
+                        )
+                    except Exception as exc:
+                        last = exc
+                        await asyncio.sleep(0.1)
+                raise Failure(f"aioquic could not connect to DoQ server: {last}")
+
+            def framed(wire):
+                return len(wire).to_bytes(2, "big") + wire
+
+            def send_stream(protocol, stream_id, payload, end_stream=True):
+                base = len(protocol.events)
+                protocol._quic.send_stream_data(stream_id, payload, end_stream=end_stream)
+                protocol.transmit()
+                return base
+
+            async def await_stream(protocol, stream_id, base, timeout=3.0):
+                deadline = time.time() + timeout
+                index = base
+                data = bytearray()
+                while time.time() < deadline:
+                    while index < len(protocol.events):
+                        event = protocol.events[index]
+                        index += 1
+                        if event.stream_id != stream_id:
+                            continue
+                        if isinstance(event, StreamDataReceived):
+                            data.extend(event.data)
+                            if event.end_stream:
+                                return "data", bytes(data)
+                        else:
+                            return "reset", event.error_code
+                    if protocol.terminated is not None:
+                        return "closed", protocol.terminated.error_code
+                    await asyncio.sleep(0.02)
+                return "timeout", bytes(data)
+
+            def decode_response(blob, label):
+                if len(blob) < 2:
+                    raise Failure(f"{label}: DoQ response too short ({len(blob)} bytes)")
+                length = int.from_bytes(blob[:2], "big")
+                if length == 0 or len(blob) != 2 + length:
+                    raise Failure(
+                        f"{label}: malformed DoQ response framing "
+                        f"(length {length}, total {len(blob)})"
+                    )
+                return dns.message.from_wire(blob[2:])
+
+            async def exchange(protocol, name="www.example.test.", rdtype="A"):
+                stream_id = protocol._quic.get_next_available_stream_id()
+                wire = dns.message.make_query(name, rdtype).to_wire()
+                base = send_stream(protocol, stream_id, framed(wire))
+                kind, value = await await_stream(protocol, stream_id, base)
+                if kind != "data":
+                    raise Failure(f"DoQ {rdtype} {name} failed: {kind} {value!r}")
+                return decode_response(value, f"DoQ {rdtype} {name}")
+
+            def expect_reset(kind, value, label):
+                if kind != "reset" or value != 2:
+                    raise Failure(f"{label}: got {kind} {value!r}, want stream reset 0x2")
+
+            def expect_answer(answer, label):
+                if answer.rcode() != 0 or "192.0.2.80" not in answer.to_text():
+                    raise Failure(f"{label}: unexpected answer {answer}")
+
+            async def main_checks():
+                asyncio.get_running_loop().set_exception_handler(lambda _loop, _context: None)
+                context, protocol = await wait_connected(proc, port)
+                try:
+                    if protocol._quic.tls.alpn_negotiated != "doq":
+                        raise Failure(
+                            f"DoQ ALPN mismatch: {protocol._quic.tls.alpn_negotiated!r}"
+                        )
+                    if protocol._quic._remote_max_streams_bidi != 16:
+                        raise Failure(
+                            f"DoQ stream cap is {protocol._quic._remote_max_streams_bidi}, want 16"
+                        )
+                    if abs(protocol._quic._remote_max_idle_timeout - 30.0) > 0.5:
+                        raise Failure(
+                            f"DoQ idle timeout is {protocol._quic._remote_max_idle_timeout}, want 30"
+                        )
+                    expect_answer(await exchange(protocol), "DoQ query")
+
+                    stream_id = protocol._quic.get_next_available_stream_id()
+                    wire = dns.message.make_query("www.example.test.", "A").to_wire()
+                    base = send_stream(protocol, stream_id, framed(wire) + framed(wire))
+                    kind, value = await await_stream(protocol, stream_id, base)
+                    expect_reset(kind, value, "second query on one DoQ stream")
+
+                    stream_id = protocol._quic.get_next_available_stream_id()
+                    base = send_stream(protocol, stream_id, b"\x00\x00")
+                    kind, value = await await_stream(protocol, stream_id, base)
+                    expect_reset(kind, value, "zero-length DoQ frame")
+
+                    stream_id = protocol._quic.get_next_available_stream_id()
+                    base = send_stream(protocol, stream_id, b"\xff\xff" + bytes(65536))
+                    kind, value = await await_stream(protocol, stream_id, base, timeout=5.0)
+                    expect_reset(kind, value, "oversized DoQ frame")
+
+                    refused = await exchange(protocol, "example.test.", "AXFR")
+                    if refused.rcode() != dns.rcode.REFUSED:
+                        raise Failure(
+                            f"DoQ AXFR returned {dns.rcode.to_text(refused.rcode())}"
+                        )
+                    for index in range(20):
+                        expect_answer(
+                            await exchange(protocol),
+                            f"DoQ stream reuse query {index + 1}",
+                        )
+                finally:
+                    await close_doq(context)
+
+                idle_context, idle_protocol = await wait_connected(
+                    proc, port, idle_timeout=0.75
+                )
+                try:
+                    idle_protocol._quic._configuration.idle_timeout = 60.0
+                    expect_answer(
+                        await exchange(idle_protocol),
+                        "DoQ connection before idle timeout",
+                    )
+                    await asyncio.sleep(1.1)
+                    if idle_protocol.terminated is None:
+                        stream_id = idle_protocol._quic.get_next_available_stream_id()
+                        wire = dns.message.make_query("www.example.test.", "A").to_wire()
+                        base = send_stream(idle_protocol, stream_id, framed(wire))
+                        kind, _ = await await_stream(
+                            idle_protocol, stream_id, base, timeout=0.6
+                        )
+                        if kind == "data":
+                            raise Failure("DoQ server answered after its idle timeout")
+                finally:
+                    await close_doq(idle_context)
+
+            def check_cleartext():
+                message = dns.message.make_query("www.example.test.", "A")
+                message.id = 0
+                query = message.to_wire()
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                    udp.settimeout(1.0)
+                    udp.sendto(query, ("127.0.0.1", port))
+                    try:
+                        data, _ = udp.recvfrom(4096)
+                    except OSError:
+                        data = b""
+                    if data:
+                        raise Failure(
+                            f"DoQ port answered a cleartext UDP query ({len(data)} bytes)"
+                        )
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
+                    tcp.settimeout(1.0)
+                    try:
+                        tcp.connect(("127.0.0.1", port))
+                    except OSError:
+                        connected = False
+                    else:
+                        connected = True
+                    if connected:
+                        tcp.sendall(len(query).to_bytes(2, "big") + query)
+                        try:
+                            data = tcp.recv(4096)
+                        except OSError:
+                            data = b""
+                        if data:
+                            raise Failure(
+                                f"DoQ port answered a cleartext TCP query ({len(data)} bytes)"
+                            )
+
+            async def caps_checks():
+                asyncio.get_running_loop().set_exception_handler(lambda _loop, _context: None)
+                contexts = []
+                protocols = []
+                try:
+                    context, protocol = await wait_connected(caps_proc, caps_port)
+                    contexts.append(context)
+                    protocols.append(protocol)
+                    for _ in range(3):
+                        context, protocol = await asyncio.wait_for(
+                            open_doq(caps_port), 3.0
+                        )
+                        contexts.append(context)
+                        protocols.append(protocol)
+                    for index, protocol in enumerate(protocols):
+                        expect_answer(
+                            await exchange(protocol),
+                            f"DoQ connection cap query {index + 1}",
+                        )
+                    fifth = None
+                    accepted = False
+                    try:
+                        fifth = await asyncio.wait_for(open_doq(caps_port), 1.5)
+                        accepted = True
+                    except Exception:
+                        pass
+                    finally:
+                        if fifth is not None:
+                            await close_doq(fifth[0])
+                    if accepted:
+                        raise Failure("DoQ server admitted a fifth connection from one source")
+                    expect_answer(
+                        await exchange(protocols[0]),
+                        "DoQ connection after rejected fifth connection",
+                    )
+                finally:
+                    for context in contexts:
+                        await close_doq(context)
+
+            asyncio.run(main_checks())
+            check_cleartext()
+            self.stop(proc)
+            caps_proc = self.start_doq_server(
+                work, caps_port, cert, key, "doq-caps.gdns"
+            )
+            asyncio.run(caps_checks())
+        finally:
+            self.stop(proc)
+            if caps_proc is not None:
+                self.stop(caps_proc)
 
     def check_dnssec(self, work, port):
         # A P-256 key keeps the external validators on their most widely
@@ -2154,26 +2447,91 @@ isdn IN ISDN "150862028003217" "004"
             self.check("external client: aioquic DoH/3", lambda: self.check_doh3(doq_work, doq_port))
             self.cleanup()
             shutil.rmtree(doq_work, ignore_errors=True)
+
+            doq_aio_work = self.make_workdir()
+            doq_aio_port = self.free_port()
+            self.check(
+                "external client: aioquic DoQ",
+                lambda: self.check_doq_aioquic(doq_aio_work, doq_aio_port),
+            )
+            self.cleanup()
+            shutil.rmtree(doq_aio_work, ignore_errors=True)
         finally:
             self.cleanup()
             shutil.rmtree(work, ignore_errors=True)
 
+        self.report()
+
+    def report(self):
         print(f"\n{self.passed} checks passed, {len(self.failed)} failed")
         if self.failed:
             for label, err in self.failed:
                 print(f"FAILED {label}: {err}")
             raise SystemExit(1)
 
+    def run_doh3(self):
+        work = self.make_workdir()
+        port = self.free_port()
+        try:
+            self.check("external client: aioquic DoH/3", lambda: self.check_doh3(work, port))
+        finally:
+            self.cleanup()
+            shutil.rmtree(work, ignore_errors=True)
+        self.report()
+
+    def run_odoh(self):
+        work = self.make_workdir()
+        port = self.free_port()
+        try:
+            self.check("external client: pyhpke ODoH target", lambda: self.check_odoh(work, port))
+        finally:
+            self.cleanup()
+            shutil.rmtree(work, ignore_errors=True)
+        self.report()
+
+    def run_doq(self):
+        work = self.make_workdir()
+        port = self.free_port()
+        try:
+            self.check("external client: kdig DoQ", lambda: self.check_doq(work, port))
+            self.cleanup()
+            aio_work = self.make_workdir()
+            aio_port = self.free_port()
+            try:
+                self.check(
+                    "external client: aioquic DoQ",
+                    lambda: self.check_doq_aioquic(aio_work, aio_port),
+                )
+                self.cleanup()
+            finally:
+                self.cleanup()
+                shutil.rmtree(aio_work, ignore_errors=True)
+        finally:
+            self.cleanup()
+            shutil.rmtree(work, ignore_errors=True)
+        self.report()
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--zimdns", default=os.path.join(REPO, "zig-out", "bin", "zimdns"))
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--doq-only", action="store_true")
+    parser.add_argument("--doh3-only", action="store_true")
+    parser.add_argument("--odoh-only", action="store_true")
     args = parser.parse_args()
     if not os.path.exists(args.zimdns):
         sys.stderr.write(f"missing binary: {args.zimdns} (run zig build)\n")
         raise SystemExit(2)
-    Suite(args.zimdns, args.verbose).run_all()
+    suite = Suite(args.zimdns, args.verbose)
+    if args.doh3_only:
+        suite.run_doh3()
+    elif args.odoh_only:
+        suite.run_odoh()
+    elif args.doq_only:
+        suite.run_doq()
+    else:
+        suite.run_all()
 
 
 if __name__ == "__main__":

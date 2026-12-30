@@ -111,7 +111,7 @@ pub const Kind = enum {
 
 pub const Zone = struct {
     /// Enclosing zone apex with its trailing dot. Borrows the query's own
-    /// name text, never a copy, so it keeps the caller's spelling — compare
+    /// name text, never a copy, so it keeps the caller's spelling; compare
     /// case-insensitively (RFC 1035 section 2.3.2).
     apex: []const u8,
     kind: Kind,

@@ -982,8 +982,8 @@ fn handleServer(args: []const []const u8, io: std.Io, allocator: std.mem.Allocat
         };
         // The identity is loaded before the bind, so a certificate or key
         // that cannot be loaded refuses the run and binds no port. DoQ and
-        // DoH/3 load their own identity inside the vendored ngtcp2 stack from
-        // the same two paths, so they need the validation above but no TCP TLS server object.
+        // DoH/3 load their own identity from the same two paths, so they need
+        // the validation above but no TCP TLS server object.
         const single_count = countServeModes(selection);
         const single_needs_server = single_count == 1 and (selection.dot or selection.doh or selection.xfr);
         if (single_needs_server) {

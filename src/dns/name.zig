@@ -258,8 +258,8 @@ pub const Name = struct {
     }
 
     /// RFC 1035 section 5.1: the presentation form escapes the octets that
-    /// are syntax — the dot, the backslash, the dig special characters, and
-    /// everything that is not printable ASCII — so a rendered name reads back
+    /// are syntax (the dot, the backslash, the dig special characters, and
+    /// everything that is not printable ASCII), so a rendered name reads back
     /// as the name it came from and cannot break the zone line it is written
     /// into.
     fn appendTextByte(buffer: []u8, output_index: usize, byte: u8) Error!usize {
