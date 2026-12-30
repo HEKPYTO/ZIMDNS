@@ -1,4 +1,4 @@
-# `src/zone` — zone loading, signing, and transfer
+# `src/zone`: zone loading, signing, and transfer
 
 ## The signing roles (RFC 6781 §3.1)
 
@@ -49,7 +49,7 @@ salt:
   is refused while the configuration is parsed, with `Error.BadDirective`, so
   a configuration that names a salt never starts;
 - a zone whose own apex NSEC3PARAM states a salt is refused when the zone is
-  signed, with `Error.InsecureChainParameters` — the same error a chain with
+  signed, with `Error.InsecureChainParameters`: the same error a chain with
   an iteration count above zero is refused with, because RFC 9276 §3.1 asks
   for a count of zero and a validator treats the answer such a chain proves
   as insecure (RFC 9276 §3.2).
@@ -60,7 +60,7 @@ chain another publisher signed with a salt is still validated as it was.
 
 ## The child-side key-signing key rollover (RFC 6781 §4.1.2)
 
-RFC 6781 is an Informational memo — its own Status of This Memo says "This
+RFC 6781 is an Informational memo; its own Status of This Memo says "This
 document is not an Internet Standards Track specification; it is published
 for informational purposes." What follows is prescribed practice, not a
 Standards Track requirement, and nothing here is a MUST or a SHOULD of any
@@ -97,7 +97,7 @@ publishes it with the RFC 5011 §3 REVOKE bit set.
 - signs that DNSKEY RRset once per key-signing key: two RRSIGs over one
   RRset, each with its own key's key tag, which RFC 4034 §3.1.3 allows;
 - signs every other RRset with the zone-signing key alone;
-- computes exactly one DS digest, for the key `dnssec-ksk-file` names, for the operator to publish in the parent — the Double-Signature scheme, not the Double-DS one; the server itself serves no apex DS (RFC 4035 §2.2);
+- computes exactly one DS digest, for the key `dnssec-ksk-file` names, for the operator to publish in the parent: the Double-Signature scheme, not the Double-DS one; the server itself serves no apex DS (RFC 4035 §2.2);
 - publishes a key marked `revoked` with the RFC 5011 §3 REVOKE bit set
   (flags 385), keeps signing the DNSKEY RRset with it so the revocation is
   self-signed as RFC 6781 §4.1.2.1 asks, and publishes no DS for it: RFC
@@ -141,10 +141,10 @@ server already holds.
 
 - `src/zone/signer.zig`: "RFC 6781 section 4.1.2: a double-signature KSK
   rollover publishes both key-signing keys and signs the DNSKEY RRset with
-  both" — the three published keys, the two signatures over the DNSKEY
-  RRset, the one DS digest, and the project's own validator accepting the zone —
+  both": the three published keys, the two signatures over the DNSKEY
+  RRset, the one DS digest, and the project's own validator accepting the zone,
   and "RFC 6781 section 4.1.2.1: a revoked key-signing key is published with
-  the REVOKE bit and still signs the DNSKEY RRset" — the revoked key's
+  the REVOKE bit and still signs the DNSKEY RRset": the revoked key's
   flags, its own signature over the RRset, the one DS digest, and the validator
   accepting the zone through that DS.
 - `src/config/loader.zig`: "a zone with a second key-signing key publishes
@@ -153,11 +153,11 @@ server already holds.
 - `src/config/parser.zig`: "config parser accepts one DNSSEC new
   key-signing key-file path and no other shape", "config parser marks the
   second key-signing key as revoked with one word", and "config parser takes
-  one signed chain and refuses every other shape" — the directive that names
+  one signed chain and refuses every other shape": the directive that names
   a salt refused, and the directive that names the empty one accepted with an
   empty salt.
 - `src/zone/signer.zig`: "RFC 9276 section 3.1: the signer refuses an NSEC3
-  chain that states a salt" — the zone whose apex NSEC3PARAM names a salt
+  chain that states a salt": the zone whose apex NSEC3PARAM names a salt
   refused, the same zone with an empty salt signed, and the apex NSEC3PARAM
-  the zone publishes stating the empty salt — and "RFC 9276 section 3.1: the
+  the zone publishes stating the empty salt, and "RFC 9276 section 3.1: the
   signer refuses an NSEC3 chain whose iteration count is not 0".

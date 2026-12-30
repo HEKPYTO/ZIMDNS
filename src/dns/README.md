@@ -1,4 +1,4 @@
-# `src/dns` — DNS message, crypto, and validation decisions
+# `src/dns`: DNS message, crypto, and validation decisions
 
 ## TSIG cryptography (RFC 8945)
 
@@ -6,10 +6,10 @@ Use the Zig standard library for raw-wire TSIG over the RFC 8945 section 6
 HMAC-SHA family (HMAC-SHA1, SHA-224, SHA-256, SHA-384, SHA-512): wire
 parsing, MAC construction, verification, request/response chaining,
 strict key-file loading, ordinary authoritative query authentication, and
-response signing. The TSIG path uses no third-party crypto dependency — the
+response signing. The TSIG path uses no third-party crypto dependency; the
 tree already uses stdlib HMAC and timing-safe comparison for DNS Cookies.
-Secrets are cleared at keyring deinit and never logged. Accepted 2026-08-20;
-re-check stdlib crypto APIs at each compiler bump.
+Secrets are cleared at keyring deinit and never logged. Re-check stdlib crypto
+APIs at each compiler bump.
 
 ## TSIG vectors
 
@@ -54,8 +54,8 @@ for §8.1.
 
 A name the zone does not have but that is at or below the monitored domain
 is answered by the monitoring agent and never with a name error (§8.2): a
-report-shaped name — one the report-channel module recognizes with
-`isReportName` — is answered positively with one synthesized TXT record at
+report-shaped name (one the report-channel module recognizes with
+`isReportName`) is answered positively with one synthesized TXT record at
 the queried name, a TTL of 60 seconds, and the text `RFC 9567 error report`,
 because the report itself is in the query name (§6.3). Any other name at or
 below the domain is answered with no data and the zone's SOA in the
@@ -68,27 +68,27 @@ monitored answer carries the truncation bit when the query arrived over UDP
 and carried no DNS Cookie (§6.3), so the reporting resolver requeries over
 TCP.
 
-## DNSSEC deferral — current status
+## DNSSEC deferral - current status
 
-Accepted 2026-09-09 for the authoritative-serving-minimum profile; partially
-superseded 2026-10-19 and 2026-11-03. What landed since: zone signing
-(`dnssec-key-file`, `src/zone/signer.zig`), chain validation on the forwarding
-and iterative paths (`trust-anchor-file`, `src/dns/validate.zig`, AD on secure /
-SERVFAIL+EDE on bogus / EDE on an insecure answer that says why it is insecure),
-and a static trust-anchor store (`Anchors.parse`). The child-side half of the
-RFC 6781 §4.1.2 key-signing key rollover landed with it (`dnssec-new-ksk-file`;
-see `src/zone/README.md`), and with it the revoke phase of §4.1.2.1
-(`dnssec-new-ksk-file <path> revoked`), which publishes the key being removed
-with the RFC 5011 §3 REVOKE bit set. Iterative recursion from the built-in root
-hints lives in `src/iterate.zig` and runs when `recursion allow` is configured
-without a `forwarder`; its hops carry DO=1 and validate through the DS/DNSKEY
-chain up to the configured anchor. Root priming is implemented (RFC 9609 §2):
-the walk primes the root with the `. NS` query and reuses the addresses until
-their TTL expires, falling back to the built-in hints. RFC 5011 automated
-trust-anchor rollover is implemented beside the static store: `managed-anchor-file`
-persists the SEP-key state table, the resolver refreshes each due trust point,
-applies the add/remove hold-downs and the §2.1 revocation rules, and rebuilds
-the live anchor set (`src/dns/managed_anchors.zig`). Still deferred by decision:
+For the authoritative-serving-minimum profile, the server implements zone
+signing (`dnssec-key-file`, `src/zone/signer.zig`), chain validation on the
+forwarding and iterative paths (`trust-anchor-file`, `src/dns/validate.zig`,
+AD on secure / SERVFAIL+EDE on bogus / EDE on an insecure answer that says why
+it is insecure), and a static trust-anchor store (`Anchors.parse`). The
+child-side half of the RFC 6781 §4.1.2 key-signing key rollover is implemented
+(`dnssec-new-ksk-file`; see `src/zone/README.md`), including the revoke phase
+of §4.1.2.1 (`dnssec-new-ksk-file <path> revoked`), which publishes the key
+being removed with the RFC 5011 §3 REVOKE bit set. Iterative recursion from
+the built-in root hints lives in `src/iterate.zig` and runs when
+`recursion allow` is configured without a `forwarder`; its hops carry DO=1 and
+validate through the DS/DNSKEY chain up to the configured anchor. Root priming
+is implemented (RFC 9609 §2): the walk primes the root with the `. NS` query
+and reuses the addresses until their TTL expires, falling back to the built-in
+hints. RFC 5011 automated trust-anchor rollover is implemented beside the
+static store: `managed-anchor-file` persists the SEP-key state table, the
+resolver refreshes each due trust point, applies the add/remove hold-downs
+and the §2.1 revocation rules, and rebuilds the live anchor set
+(`src/dns/managed_anchors.zig`). Still deferred by decision:
 the parent-side DS change that starts a key-signing rollover (it belongs to the
 parent zone's operator, not this server) and the zone-signing key rollover
 tooling.

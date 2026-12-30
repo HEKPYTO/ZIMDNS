@@ -4232,7 +4232,7 @@ test "RFC 8482: ANY at an existing owner answers one synthesized HINFO" {
     try std.testing.expect(round_trip.answers.items[0].rrtype.eql(hinfo_type));
 
     // Decode the answer straight off the wire from the RFC 1035 section 3.3.2
-    // layout — CPU then OS, each a length octet plus that many octets, with
+    // layout: CPU then OS, each a length octet plus that many octets, with
     // nothing after. Deliberately not the project's own HINFO reader, so the
     // two fields being swapped or a trailing octet fails here rather than
     // passing an encoder/decoder round trip that would agree with itself.

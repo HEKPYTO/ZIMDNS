@@ -1,5 +1,5 @@
-/// Contract: the authoritative side of RFC 9567 — the Report-Channel option
-/// in an answer and the monitoring agent's answers — proven on a real
+/// Contract: the authoritative side of RFC 9567 (the Report-Channel option
+/// in an answer and the monitoring agent's answers) proven on a real
 /// loopback socket.
 /// Ownership: one arena owns the parsed responses; the runtime owns the zone.
 /// Errors: a failed exchange or a mismatched answer fails the test.

@@ -17,7 +17,7 @@ The server and the CLI. One binary. The commands are `server run` and `query`.
 | `dns/` | Wire format: header, question, name, record types, RDATA, reader, writer, TSIG, DNSSEC signing and validation, padding, and the error report. |
 | `platform/` | Sockets, listeners, and deadlines. |
 | `transfer/` | Zone transfers, plain and over TLS. |
-| `transport/` | The encrypted request paths: the shared channel, DoT, DoH, and the TLS policy. |
+| `transport/` | The encrypted request paths: the shared channel, DoT, DoH, DoQ, DoH/3, ODoH, the TLS policy, and the in-tree QUIC and HTTP/3 stack. |
 | `zone/` | Zone parsing, storage, signing, journaling, ZONEMD, and the transfer client. |
 
 ## Conventions

@@ -1312,7 +1312,7 @@ test "UDP request pipeline answers NSID with configured payload" {
 
     var runtime = try Runtime.fromZoneText(fixture_zone);
     defer runtime.deinit();
-    // Operator identifier "ns1.example." — heap-owned like loader output.
+    // Operator identifier "ns1.example." - heap-owned like loader output.
     runtime.answer_policy.nsid = try std.heap.page_allocator.dupe(u8, "ns1.example.");
 
     var server_addr: std.Io.net.IpAddress = .{ .ip4 = .loopback(0) };
@@ -2104,7 +2104,7 @@ test "local-zones except falls through to refused without a forwarder" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    // Excluded apex: no local answer, no forwarder, no cache — REFUSED.
+    // Excluded apex: no local answer, no forwarder, no cache; REFUSED.
     var query_buffer: [512]u8 = undefined;
     const query = try cli_query.buildQueryPacket(&query_buffer, 0x7a31, "1.0.0.127.in-addr.arpa.", .PTR, false);
     try cli_query.sendUdpQuery(&client_socket, io, &server_socket.address, query);
@@ -2361,7 +2361,7 @@ const PortCaptureArgs = struct {
 
 /// Leaves the first attempt unanswered on purpose. The resolver's own
 /// `UDP_TIMEOUT` then expires, it closes that socket, and only afterwards does
-/// the second attempt reach the wire — so this thread observes both datagrams
+/// the second attempt reach the wire, so this thread observes both datagrams
 /// and both source ports with no sleep, no retry, and no timing threshold.
 fn servePortCapture(args: *PortCaptureArgs) void {
     var request_buffer: [resolver.MAX_UPSTREAM_MESSAGE]u8 = undefined;
@@ -3005,7 +3005,7 @@ fn appendMockRrsig(response: *ResponseBytes) void {
 /// DNSSEC validation (RFC 8198 §5/§9: harvest gated on AD=secure).
 fn appendMockNsec(response: *ResponseBytes) void {
     // Owner = question pointer; next = www.<qname>; bitmap window 0 carries
-    // A(1) and NSEC(47) — deny() rejects bitmaps lacking the NSEC bit.
+    // A(1) and NSEC(47): deny() rejects bitmaps lacking the NSEC bit.
     const nsec = [_]u8{
         0xc0, 0x0c, 0x00, 0x2f, 0x00, 0x01, 0x00, 0x00, 0x0e, 0x10, 0x00, 0x19,
         0x03, 'w',  'w',  'w',  0x07, 'e',  'x',  'a',  'm',  'p',  'l',  'e',

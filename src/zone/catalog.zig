@@ -1,5 +1,5 @@
-/// Contract: the RFC 9432 catalog zone's fixed shape — the schema-2 `version`
-/// property and the member list under `zones` — read from zone text.
+/// Contract: the RFC 9432 catalog zone's fixed shape (the schema-2 `version`
+/// property and the member list under `zones`) read from zone text.
 /// Ownership: `members` returns an allocation the caller frees (each label,
 /// each name, and the slice itself).
 /// Errors: a missing or unknown version, a version RRset that is not exactly

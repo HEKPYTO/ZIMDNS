@@ -13,7 +13,12 @@ server that serves the same zone file.
   `dnssec-keygen`, `dnssec-verify`, `nsupdate`, `kdig`, `kzonecheck`,
   `ldns-verify-zone`, `curl`, `openssl`.
   macOS: `brew install bind knot ldns`.
-- `dnspython`, `aioquic`, `pyhpke`, `cryptography`: create a virtual environment once. `aioquic` proves DoH/3, `pyhpke` (with `cryptography`) proves ODoH, and `cryptography` proves BIND RSA key conversion.
+- `kdig` must support `+quic`; older Knot packages do not.
+- `dnspython`, `aioquic`, `pyhpke`, `cryptography`: create a virtual
+  environment once. `aioquic` proves DoH/3 and DoQ, `pyhpke` (with
+  `cryptography`) proves ODoH, and `cryptography` proves BIND RSA key
+  conversion. `openssl` issues the self-signed certificates for the encrypted
+  listener checks.
 
 ```sh
 python3 -m venv .interop-venv
@@ -21,9 +26,36 @@ python3 -m venv .interop-venv
 .interop-venv/bin/python test/interop/harness.py --zimdns zig-out/bin/zimdns
 ```
 
-Exit code 0 means every external check and every differential comparison
+Focused DoQ interop runs only the kdig and aioquic DoQ checks:
+
+```sh
+.interop-venv/bin/python test/interop/harness.py --zimdns zig-out/bin/zimdns --doq-only
+```
+
+It requires `kdig`, `named-checkzone`, `openssl`, `dnspython`, and `aioquic`;
+the other external tools are not needed.
+
+Focused DoH/3 interop runs only the aioquic DoH/3 check:
+
+```sh
+.interop-venv/bin/python test/interop/harness.py --zimdns zig-out/bin/zimdns --doh3-only
+```
+
+It requires `openssl`, `dnspython`, and `aioquic`.
+
+Focused ODoH interop runs only the pyhpke ODoH target check:
+
+```sh
+.interop-venv/bin/python test/interop/harness.py --zimdns zig-out/bin/zimdns --odoh-only
+```
+
+It requires `curl`, `openssl`, `dnspython`, `pyhpke`, and `cryptography`.
+
+Exit code 0 means every selected external check and differential comparison
 passed. A missing tool is a hard failure; the suite exists to produce external
-evidence, not to skip when the evidence is unavailable.
+evidence, not to skip when the evidence is unavailable. The `--doq-only`,
+`--doh3-only`, and `--odoh-only` paths run their named checks only and need
+only the tools for those checks.
 
 ## What runs
 
@@ -39,6 +71,11 @@ evidence, not to skip when the evidence is unavailable.
   published ZONEMD that `ldns-verify-zone` checks.
 - DoH: `curl` GET and POST against the encrypted listener with a
   self-signed certificate.
+- ODoH: `pyhpke` seals an RFC 9230 query to the target configured with
+  `odoh-target on`; the advertised suite is DHKEM(X25519, HKDF-SHA256)
+  0x0020, HKDF-SHA256 0x0001, AES-128-GCM 0x0001, the key id and public key
+  match the config, the sealed response decrypts to a positive answer, an
+  unknown key id answers 401, and a corrupted ciphertext answers 400.
 - Obsolete RDATA: a separate X25/ISDN zone is compared with BIND 9.
 - CLI: the shipped `query` command answers the BIND oracle and refuses
   an unknown flag.
@@ -56,12 +93,27 @@ evidence, not to skip when the evidence is unavailable.
 - Truncation and header bits: a 512-octet UDP query with an 80-record A
   RRset gets TC, the TCP retry gets every record, CD is copied, and a
   two-question query is FORMERR.
+- DoT with `kdig`: a TLS 1.3 query answers `192.0.2.80`, the same port refuses
+  cleartext DNS, and AXFR over DoT is refused.
+- DoQ with `kdig`: `+quic` query answers `192.0.2.80`, the same port refuses
+  cleartext UDP and TCP DNS, AXFR over DoQ is refused, and the strict-TLS
+  transfer listener still serves the zone.
+- DoQ with `aioquic`: ALPN `doq` handshake and certificate verification,
+  one framed query and response per stream, second query on one stream reset
+  with `DOQ_PROTOCOL_ERROR` 0x2, zero-length and oversized frames reset with
+  0x2, AXFR REFUSED, 16-stream quota returned across 20 sequential queries,
+  negotiated idle timeout expiry, four concurrent connections allowed per
+  source with the fifth rejected, and no cleartext UDP or TCP DNS answers.
+- DoH/3 with `aioquic`: ALPN `h3`; POST and GET `/dns-query` return positive
+  DNS answers, a wrong path returns 404, PUT returns 405 with `allow: GET,
+  POST`, a `text/plain` POST returns 415, bad base64 returns 400, and the
+  same UDP and TCP port answers no cleartext DNS.
 - EDNS options: `dig +nsid`, `+cookie`, `+keepalive`, `+ednsopt=19`, and a
   UDP `ANY` (RFC 8482 minimal HINFO) against the authoritative listener.
 - ECS: `dig +subnet` through a configured resolver reaches a scripted
   ECS-aware upstream with the trimmed source prefix, and the client sees the
   upstream's scope.
-- DDR: a plaintext resolver designates a real DoT endpoint through
+- DDR: a plaintext resolver designates a real DoT or DoH endpoint through
   `_dns.resolver.arpa.`; the client must verify the endpoint certificate
   against the designating resolver's IP SAN with no SNI before it upgrades,
   and the plaintext server has no zone for the test name, so only a verified

@@ -1285,7 +1285,7 @@ const Validator = struct {
     }
 
     // Called only when keySet found zero keys, which already covers every
-    // DNSKEY anchor for the signer — so only the response RRsets are live.
+    // DNSKEY anchor for the signer, so only the response RRsets are live.
     fn hasDnskey(self: *const Validator, signer: Name) bool {
         for (self.rrsets.items) |*rrset| {
             if (rrset.rrtype != RecordType.DNSKEY.code()) continue;

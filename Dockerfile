@@ -40,8 +40,6 @@ RUN apk add --no-cache ca-certificates gnutls libssl3 \
 
 COPY --from=build /workspace/zig-out/bin/zimdns /usr/local/bin/zimdns
 COPY LICENSE /usr/share/doc/zimdns/AGPL-3.0-only.txt
-COPY third_party/ngtcp2/COPYING /usr/share/doc/zimdns/ngtcp2-COPYING
-COPY third_party/nghttp3/COPYING /usr/share/doc/zimdns/nghttp3-COPYING
 COPY examples/config.gdns /etc/zimdns/config.gdns
 COPY examples/blocklists /etc/zimdns/blocklists
 COPY examples/zones /etc/zimdns/zones
@@ -50,7 +48,7 @@ LABEL org.opencontainers.image.title="zimdns" \
     org.opencontainers.image.version="${VERSION:-0.1.0}" \
     org.opencontainers.image.revision="${REVISION:-unknown}" \
     org.opencontainers.image.source="${SOURCE:-unknown}" \
-    org.opencontainers.image.licenses="AGPL-3.0-only AND MIT"
+    org.opencontainers.image.licenses="AGPL-3.0-only"
 
 USER 10001:10001
 WORKDIR /
