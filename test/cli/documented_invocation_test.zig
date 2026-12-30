@@ -598,7 +598,8 @@ fn bindServer(allocator: std.mem.Allocator, io: std.Io, tmp_prefix: []const u8, 
 /// fixed address it could not safely rebind. Returns null when the
 /// configuration declares no listener, which leaves the run on the CLI default.
 fn rebindConfig(allocator: std.mem.Allocator, io: std.Io, tmp_prefix: []const u8, path: []const u8, port: u16) !?[]const u8 {
-    const text = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(1024 * 1024)) catch return error.UnreadableConfig;
+    const text = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(1024 * 1024)) catch
+        return error.UnreadableConfig;
     const endpoint = try std.fmt.allocPrint(allocator, "127.0.0.1:{d}", .{port});
     // The copy lives in the temporary directory, so every file it names is
     // copied beside it and the copy names the copy. Absolute paths pass
@@ -694,7 +695,10 @@ fn rebindPathIndex(toks: []const []const u8) ?usize {
 /// the server exactly as it would have).
 fn stagePath(allocator: std.mem.Allocator, io: std.Io, tmp_prefix: []const u8, anchor: []const u8, path: []const u8) ![]const u8 {
     if (std.fs.path.isAbsolute(path)) return allocator.dupe(u8, path);
-    const source = if (std.mem.eql(u8, anchor, ".")) try allocator.dupe(u8, path) else try std.fs.path.join(allocator, &.{ anchor, path });
+    const source = if (std.mem.eql(u8, anchor, "."))
+        try allocator.dupe(u8, path)
+    else
+        try std.fs.path.join(allocator, &.{ anchor, path });
     defer allocator.free(source);
     const staged = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ tmp_prefix, std.fs.path.basename(path) });
     defer allocator.free(staged);
@@ -1112,7 +1116,11 @@ fn runRefusal(allocator: std.mem.Allocator, io: std.Io, case: Case, argv: []cons
     // a socket behind serving cleartext on the encrypted port.
     const address = std.Io.net.IpAddress{ .ip4 = .loopback(case.refuse_port) };
     const listening = blk: {
-        const stream = std.Io.net.IpAddress.connect(&address, io, .{ .mode = .stream, .protocol = .tcp }) catch |err| switch (err) {
+        const stream = std.Io.net.IpAddress.connect(
+            &address,
+            io,
+            .{ .mode = .stream, .protocol = .tcp },
+        ) catch |err| switch (err) {
             error.ConnectionRefused => break :blk false,
             else => break :blk true,
         };
